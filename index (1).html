@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Garden Flow</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e4f2d8;color:#1f3d2b;font-family:"Trebuchet MS",sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center}
+h1{margin:0;font-size:clamp(22px,5vh,36px)}
+p{margin:0;padding:0 12px}
+canvas{touch-action:manipulation;cursor:pointer}
+button{font:bold 18px inherit;padding:10px 22px;border:0;border-radius:12px;background:#1f3d2b;color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>Garden Flow</h1>
+<p id="info"></p>
+<canvas id="c" aria-label="Pipe puzzle board"></canvas>
+<p id="msg"></p>
+<button id="btn"></button>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
+const D=[[0,-1],[1,0],[0,1],[-1,0]];
+let level=1,n,cells,src,moves,wet,won,size;
+try{level=+localStorage.getItem('gf_level')||1}catch(e){}
+const rot=m=>((m<<1)|(m>>3))&15;
+function build(){
+  n=Math.min(8,3+Math.floor((level-1)/2));
+  cells=Array(n*n).fill(0);src=Math.floor(n*n/2);moves=0;won=false;
+  const seen=new Set([src]),stack=[src];
+  while(stack.length){
+    const i=stack[stack.length-1],opts=[];
+    D.forEach((d,k)=>{const x=i%n+d[0],y=Math.floor(i/n)+d[1],j=y*n+x;
+      if(x>=0&&y>=0&&x<n&&y<n&&!seen.has(j))opts.push([j,k])});
+    if(!opts.length){stack.pop();continue}
+    const [j,k]=opts[Math.random()*opts.length|0];
+    cells[i]|=1<<k;cells[j]|=1<<(k+2)%4;seen.add(j);stack.push(j);
+  }
+  do{
+    cells=cells.map(m=>{for(let r=Math.random()*4|0;r>0;r--)m=rot(m);return m});
+    flow();
+  }while(wet.size===n*n);
+  render();
+}
+function flow(){
+  wet=new Set([src]);
+  for(const i of wet)D.forEach((d,k)=>{
+    if(!(cells[i]&1<<k))return;
+    const x=i%n+d[0],y=Math.floor(i/n)+d[1],j=y*n+x;
+    if(x>=0&&y>=0&&x<n&&y<n&&cells[j]&1<<(k+2)%4)wet.add(j);
+  });
+}
+function render(){
+  size=Math.max(180,Math.min(innerWidth-24,innerHeight*.65,520));
+  const r=devicePixelRatio||1,s=size/n;
+  cv.style.width=cv.style.height=size+'px';
+  cv.width=cv.height=size*r;g.setTransform(r,0,0,r,0,0);
+  cells.forEach((m,i)=>{
+    const x=i%n*s,y=Math.floor(i/n)*s,cx=x+s/2,cy=y+s/2,on=wet.has(i);
+    g.fillStyle='#b98a5a';g.fillRect(x+2,y+2,s-4,s-4);
+    g.strokeStyle=g.fillStyle=on?'#2196e8':'#eadfce';g.lineWidth=s*.18;g.lineCap='round';
+    D.forEach((d,k)=>{if(m&1<<k){g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+d[0]*(s/2-2),cy+d[1]*(s/2-2));g.stroke()}});
+    const end=[1,2,4,8].includes(m);
+    g.beginPath();g.arc(cx,cy,s*(i===src?.28:end?.22:.09),0,7);
+    if(i===src)g.fillStyle='#0b4f8a';
+    else if(end)g.fillStyle=on?'#ff5c8a':'#6f8f4e';
+    g.fill();
+  });
+  $('info').textContent='Level '+level+'   Moves '+moves+'   Watered '+wet.size+'/'+n*n;
+  $('msg').textContent=won?'All watered! Your garden is blooming.':'Tap a tile to turn it. Carry water from the dark blue well to every tile.';
+  $('btn').textContent=won?'Next level':'New layout';
+}
+cv.addEventListener('pointerdown',e=>{
+  if(won)return;
+  const b=cv.getBoundingClientRect(),s=b.width/n;
+  const x=Math.floor((e.clientX-b.left)/s),y=Math.floor((e.clientY-b.top)/s);
+  if(x<0||y<0||x>=n||y>=n)return;
+  cells[y*n+x]=rot(cells[y*n+x]);moves++;flow();
+  won=wet.size===n*n;render();
+});
+$('btn').onclick=()=>{
+  if(won){level++;try{localStorage.setItem('gf_level',level)}catch(e){}}
+  build();
+};
+addEventListener('resize',render);
+build();
+</script>
+</body>
+</html>
